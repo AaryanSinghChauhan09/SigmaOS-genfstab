@@ -88,13 +88,9 @@ impl Genfstab {
                 FsType::Vfat => "vfat",
                 FsType::Ntfs => "ntfs",
             };
-            out.push_str(&format!("{} {} {} {} {} {}\n",
-                entry.device,
-                entry.mount_point,
-                fs_str,
-                entry.options,
-                entry.dump,
-                entry.pass
+            out.push_str(&format!(
+                "{} {} {} {} {} {}\n",
+                entry.device, entry.mount_point, fs_str, entry.options, entry.dump, entry.pass
             ));
         }
         out
@@ -107,7 +103,9 @@ impl Genfstab {
         let base = std::env::var("XDG_STATE_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|_| {
-                let mut p = std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/tmp"));
+                let mut p = std::env::var("HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| PathBuf::from("/tmp"));
                 p.push(".local/state");
                 p
             });
@@ -130,7 +128,9 @@ impl Genfstab {
 }
 
 impl Default for Genfstab {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]
@@ -153,21 +153,24 @@ mod tests {
             options: "defaults".into(),
             dump: 1,
             pass: 1,
-        }).unwrap();
+        })
+        .unwrap();
         assert_eq!(g.list_entries().len(), 1);
     }
 
     #[test]
     fn test_empty_device_rejected() {
         let mut g = Genfstab::new();
-        assert!(g.add_entry(FstabEntry {
-            device: "".into(),
-            mount_point: "/".into(),
-            fs_type: FsType::Ext4,
-            options: "defaults".into(),
-            dump: 1,
-            pass: 1,
-        }).is_err());
+        assert!(g
+            .add_entry(FstabEntry {
+                device: "".into(),
+                mount_point: "/".into(),
+                fs_type: FsType::Ext4,
+                options: "defaults".into(),
+                dump: 1,
+                pass: 1,
+            })
+            .is_err());
     }
 
     #[test]
@@ -180,7 +183,8 @@ mod tests {
             options: "defaults".into(),
             dump: 1,
             pass: 1,
-        }).unwrap();
+        })
+        .unwrap();
         let fstab = g.render_fstab();
         assert!(fstab.contains("/dev/sda1"));
         assert!(fstab.contains("ext4"));
@@ -196,7 +200,8 @@ mod tests {
             options: "defaults".into(),
             dump: 1,
             pass: 1,
-        }).unwrap();
+        })
+        .unwrap();
         let path = PathBuf::from("/tmp/test-genfstab.json");
         g.save_to(&path).unwrap();
         let g2 = Genfstab::load_from(&path).unwrap();

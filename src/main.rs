@@ -40,16 +40,22 @@ fn main() {
                 if args.len() != 7 {
                     return Err("usage: sigmaos-genfstab add <device> <mount> <type> <options> <dump> <pass>".into());
                 }
-                let dump: u8 = args[5].parse().map_err(|e| format!("dump must be a number: {e}"))?;
-                let pass: u8 = args[6].parse().map_err(|e| format!("pass must be a number: {e}"))?;
-                genfstab.add_entry(FstabEntry {
-                    device: args[1].clone(),
-                    mount_point: args[2].clone(),
-                    fs_type: parse_fs_type(&args[3]),
-                    options: args[4].clone(),
-                    dump,
-                    pass,
-                }).map_err(|e| e.to_string())?;
+                let dump: u8 = args[5]
+                    .parse()
+                    .map_err(|e| format!("dump must be a number: {e}"))?;
+                let pass: u8 = args[6]
+                    .parse()
+                    .map_err(|e| format!("pass must be a number: {e}"))?;
+                genfstab
+                    .add_entry(FstabEntry {
+                        device: args[1].clone(),
+                        mount_point: args[2].clone(),
+                        fs_type: parse_fs_type(&args[3]),
+                        options: args[4].clone(),
+                        dump,
+                        pass,
+                    })
+                    .map_err(|e| e.to_string())?;
                 println!("added entry: {} -> {}", args[1], args[2]);
             }
             "list" => {
