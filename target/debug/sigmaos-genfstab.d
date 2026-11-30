@@ -1,1 +1,0 @@
-/home/aaryansinghchauhan/sigmaos-work/SigmaOS-genfstab/target/debug/sigmaos-genfstab: /home/aaryansinghchauhan/sigmaos-work/SigmaOS-genfstab/src/lib.rs /home/aaryansinghchauhan/sigmaos-work/SigmaOS-genfstab/src/main.rs
