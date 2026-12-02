@@ -2,7 +2,22 @@
 //! SigmaOS Genfstab CLI
 
 use genfstab::{FsType, FstabEntry, Genfstab};
+use std::path::PathBuf;
 use std::process::exit;
+
+fn state_path() -> PathBuf {
+    Genfstab::state_path()
+}
+
+fn load() -> Genfstab {
+    let path = state_path();
+    if path.exists() {
+        if let Ok(g) = Genfstab::load_from(&path) {
+            return g;
+        }
+    }
+    Genfstab::new()
+}
 
 fn usage() -> ! {
     eprintln!("usage: sigmaos-genfstab <command> [args]");
@@ -10,22 +25,10 @@ fn usage() -> ! {
     eprintln!("  add <device> <mount> <type> <options> <dump> <pass>");
     eprintln!("  list");
     eprintln!("  render");
+    eprintln!("  save");
+    eprintln!("  load");
     eprintln!("  path");
     exit(2);
-}
-
-fn parse_fs_type(s: &str) -> FsType {
-    match s.to_lowercase().as_str() {
-        "ext4" => FsType::Ext4,
-        "btrfs" => FsType::Btrfs,
-        "xfs" => FsType::Xfs,
-        "reiserfs" => FsType::Reiserfs,
-        "f2fs" => FsType::F2fs,
-        "swap" => FsType::Swap,
-        "vfat" => FsType::Vfat,
-        "ntfs" => FsType::Ntfs,
-        _ => FsType::Ext4,
-    }
 }
 
 fn main() {
@@ -33,7 +36,7 @@ fn main() {
     if args.is_empty() {
         usage();
     }
-    let mut genfstab = Genfstab::new();
+    let mut genfstab = load();
     let result: Result<(), String> = (|| {
         match args[0].as_str() {
             "add" => {
@@ -50,12 +53,14 @@ fn main() {
                     .add_entry(FstabEntry {
                         device: args[1].clone(),
                         mount_point: args[2].clone(),
-                        fs_type: parse_fs_type(&args[3]),
+                        fs_type: FsType::parse(&args[3])?,
                         options: args[4].clone(),
                         dump,
                         pass,
                     })
                     .map_err(|e| e.to_string())?;
+                // Persist immediately — each CLI invocation is a new process.
+                genfstab.save_to(&state_path())?;
                 println!("added entry: {} -> {}", args[1], args[2]);
             }
             "list" => {
@@ -66,8 +71,16 @@ fn main() {
             "render" => {
                 print!("{}", genfstab.render_fstab());
             }
+            "save" => {
+                genfstab.save_to(&state_path())?;
+                println!("saved fstab config to {}", state_path().display());
+            }
+            "load" => {
+                genfstab = Genfstab::load_from(&state_path()).map_err(|e| e.to_string())?;
+                println!("loaded fstab config from {}", state_path().display());
+            }
             "path" => {
-                println!("{}", Genfstab::state_path().display());
+                println!("{}", state_path().display());
             }
             other => return Err(format!("unknown command: {other}")),
         }

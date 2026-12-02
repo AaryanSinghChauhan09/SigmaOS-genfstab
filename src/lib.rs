@@ -20,6 +20,26 @@ pub enum FsType {
     Ntfs,
 }
 
+impl FsType {
+    /// Parse a filesystem name, rejecting unknown values instead of
+    /// silently substituting a default.
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.to_lowercase().as_str() {
+            "ext4" => Ok(Self::Ext4),
+            "btrfs" => Ok(Self::Btrfs),
+            "xfs" => Ok(Self::Xfs),
+            "reiserfs" => Ok(Self::Reiserfs),
+            "f2fs" => Ok(Self::F2fs),
+            "swap" => Ok(Self::Swap),
+            "vfat" => Ok(Self::Vfat),
+            "ntfs" => Ok(Self::Ntfs),
+            other => Err(format!(
+                "unknown filesystem '{other}' (expected: ext4, btrfs, xfs, reiserfs, f2fs, swap, vfat, ntfs)"
+            )),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FstabEntry {
     pub device: String,
@@ -219,5 +239,23 @@ mod tests {
         let g2 = Genfstab::load_from(&path).unwrap();
         assert_eq!(g2.list_entries().len(), 1);
         std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn test_parse_fs_type_valid_case_insensitive_aaa() {
+        // Arrange / Act / Assert
+        assert_eq!(FsType::parse("ext4").unwrap(), FsType::Ext4);
+        assert_eq!(FsType::parse("BTRFS").unwrap(), FsType::Btrfs);
+        assert_eq!(FsType::parse("Swap").unwrap(), FsType::Swap);
+        assert_eq!(FsType::parse("vfat").unwrap(), FsType::Vfat);
+        assert_eq!(FsType::parse("NTFS").unwrap(), FsType::Ntfs);
+    }
+
+    #[test]
+    fn test_parse_fs_type_rejects_unknown_aaa() {
+        // Arrange / Act / Assert — must not silently fall back to Ext4.
+        let err = FsType::parse("zfs").unwrap_err();
+        assert!(err.contains("zfs"));
+        assert!(err.contains("ext4"));
     }
 }
