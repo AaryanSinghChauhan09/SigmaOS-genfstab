@@ -8,7 +8,61 @@
 use std::fmt;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// Kernel pseudo-filesystem types that never belong in fstab — the
+/// virtual mounts every Linux system carries.
+const PSEUDO_FS: &[&str] = &[
+    "proc",
+    "procfs",
+    "sysfs",
+    "devpts",
+    "devtmpfs",
+    "tmpfs",
+    "ramfs",
+    "cgroup",
+    "cgroup2",
+    "pstore",
+    "securityfs",
+    "debugfs",
+    "tracefs",
+    "configfs",
+    "fusectl",
+    "mqueue",
+    "hugetlbfs",
+    "autofs",
+    "binfmt_misc",
+    "nsfs",
+    "bpf",
+    "efivarfs",
+    "selinuxfs",
+    "smackfs",
+    "apparmor",
+    "rpc_pipefs",
+    "nfsd",
+    "sunrpc",
+];
+
+/// Decode the octal escapes mounts(5) uses in device and mount-point
+/// fields (`\040` space, `\011` tab, `\012` newline, `\134` backslash).
+fn unescape_mounts_field(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 3 < bytes.len() {
+            let oct = &s[i + 1..i + 4];
+            if let Ok(v) = u8::from_str_radix(oct, 8) {
+                out.push(v);
+                i += 4;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FsType {
     Ext4,
     Btrfs,
@@ -18,11 +72,14 @@ pub enum FsType {
     Swap,
     Vfat,
     Ntfs,
+    /// Any other filesystem reported by the kernel (e.g. zfs, tmpfs,
+    /// overlay, iso9660) — preserved verbatim rather than rejected.
+    Other(String),
 }
 
 impl FsType {
-    /// Parse a filesystem name, rejecting unknown values instead of
-    /// silently substituting a default.
+    /// Parse a filesystem name, preserving unknown types as
+    /// [`FsType::Other`] so mount scans never drop entries.
     pub fn parse(s: &str) -> Result<Self, String> {
         match s.to_lowercase().as_str() {
             "ext4" => Ok(Self::Ext4),
@@ -33,9 +90,22 @@ impl FsType {
             "swap" => Ok(Self::Swap),
             "vfat" => Ok(Self::Vfat),
             "ntfs" => Ok(Self::Ntfs),
-            other => Err(format!(
-                "unknown filesystem '{other}' (expected: ext4, btrfs, xfs, reiserfs, f2fs, swap, vfat, ntfs)"
-            )),
+            other => Ok(Self::Other(other.to_string())),
+        }
+    }
+
+    /// The filesystem name as it appears in fstab.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Ext4 => "ext4",
+            Self::Btrfs => "btrfs",
+            Self::Xfs => "xfs",
+            Self::Reiserfs => "reiserfs",
+            Self::F2fs => "f2fs",
+            Self::Swap => "swap",
+            Self::Vfat => "vfat",
+            Self::Ntfs => "ntfs",
+            Self::Other(s) => s.as_str(),
         }
     }
 }
@@ -98,22 +168,60 @@ impl Genfstab {
         out.push_str("# /etc/fstab: static file system information\n");
         out.push_str("# <file system> <mount point>   <type>  <options>       <dump>  <pass>\n");
         for entry in &self.entries {
-            let fs_str = match entry.fs_type {
-                FsType::Ext4 => "ext4",
-                FsType::Btrfs => "btrfs",
-                FsType::Xfs => "xfs",
-                FsType::Reiserfs => "reiserfs",
-                FsType::F2fs => "f2fs",
-                FsType::Swap => "swap",
-                FsType::Vfat => "vfat",
-                FsType::Ntfs => "ntfs",
-            };
             out.push_str(&format!(
                 "{} {} {} {} {} {}\n",
-                entry.device, entry.mount_point, fs_str, entry.options, entry.dump, entry.pass
+                entry.device,
+                entry.mount_point,
+                entry.fs_type.as_str(),
+                entry.options,
+                entry.dump,
+                entry.pass
             ));
         }
         out
+    }
+
+    /// Build fstab entries by scanning a mounts(5)-format file such as
+    /// `/proc/mounts` or `/proc/self/mounts`. Kernel pseudo-filesystems
+    /// (proc, sysfs, tmpfs, …) are skipped, mirroring `genfstab`'s
+    /// filtering of virtual mounts.
+    pub fn scan_mounts(text: &str) -> Self {
+        let mut g = Self::new();
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            if fields.len() < 6 {
+                continue;
+            }
+            let fstype = fields[2];
+            if PSEUDO_FS.contains(&fstype) {
+                continue;
+            }
+            let fs_type = match FsType::parse(fstype) {
+                Ok(t) => t,
+                Err(_) => continue,
+            };
+            let dump = fields[4].parse().unwrap_or(0);
+            let pass = fields[5].parse().unwrap_or(0);
+            let _ = g.add_entry(FstabEntry {
+                device: unescape_mounts_field(fields[0]),
+                mount_point: unescape_mounts_field(fields[1]),
+                fs_type,
+                options: fields[3].to_string(),
+                dump,
+                pass,
+            });
+        }
+        g
+    }
+
+    /// Scan the live kernel mount table at `/proc/self/mounts`.
+    pub fn scan_proc_mounts() -> std::io::Result<Self> {
+        let text = std::fs::read_to_string("/proc/self/mounts")?;
+        Ok(Self::scan_mounts(&text))
     }
 
     pub fn state_path() -> PathBuf {
@@ -252,10 +360,40 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_fs_type_rejects_unknown_aaa() {
-        // Arrange / Act / Assert — must not silently fall back to Ext4.
-        let err = FsType::parse("zfs").unwrap_err();
-        assert!(err.contains("zfs"));
-        assert!(err.contains("ext4"));
+    fn test_parse_fs_type_preserves_unknown_aaa() {
+        // Arrange / Act / Assert — unknown types round-trip as Other so
+        // mount scans never silently drop entries.
+        assert_eq!(
+            FsType::parse("zfs").unwrap(),
+            FsType::Other("zfs".to_string())
+        );
+        assert_eq!(FsType::Other("zfs".to_string()).as_str(), "zfs");
+    }
+
+    #[test]
+    fn test_scan_mounts_filters_pseudo_fs_aaa() {
+        // Arrange — a mounts(5)-format snippet with real and pseudo mounts.
+        let text = "sysfs /sys sysfs rw,nosuid 0 0\n\
+                    proc /proc proc rw 0 0\n\
+                    tmpfs /run tmpfs rw 0 0\n\
+                    /dev/sda1 / ext4 rw,relatime 0 1\n\
+                    /dev/sdb1 /data\\040disk xfs rw,noatime 0 2\n";
+        // Act
+        let g = Genfstab::scan_mounts(text);
+        // Assert — only real filesystems survive, escapes decoded.
+        let entries = g.list_entries();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].device, "/dev/sda1");
+        assert_eq!(entries[0].fs_type, FsType::Ext4);
+        assert_eq!(entries[1].mount_point, "/data disk");
+        assert_eq!(entries[1].fs_type, FsType::Xfs);
+        assert_eq!(entries[1].pass, 2);
+    }
+
+    #[test]
+    fn test_scan_mounts_empty_input_aaa() {
+        // Arrange / Act / Assert
+        assert!(Genfstab::scan_mounts("").list_entries().is_empty());
+        assert!(Genfstab::scan_mounts("garbage\n").list_entries().is_empty());
     }
 }

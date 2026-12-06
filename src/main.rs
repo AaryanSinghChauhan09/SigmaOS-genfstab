@@ -25,6 +25,9 @@ fn usage() -> ! {
     eprintln!("  add <device> <mount> <type> <options> <dump> <pass>");
     eprintln!("  list");
     eprintln!("  render");
+    eprintln!(
+        "  scan [file]       Generate entries from mounts(5) data (default: /proc/self/mounts)"
+    );
     eprintln!("  save");
     eprintln!("  load");
     eprintln!("  path");
@@ -70,6 +73,16 @@ fn main() {
             }
             "render" => {
                 print!("{}", genfstab.render_fstab());
+            }
+            "scan" => {
+                let path = args
+                    .get(1)
+                    .cloned()
+                    .unwrap_or_else(|| "/proc/self/mounts".into());
+                let text = std::fs::read_to_string(&path)
+                    .map_err(|e| format!("cannot read {path}: {e}"))?;
+                let scanned = Genfstab::scan_mounts(&text);
+                print!("{}", scanned.render_fstab());
             }
             "save" => {
                 genfstab.save_to(&state_path())?;
