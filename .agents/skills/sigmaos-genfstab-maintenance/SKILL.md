@@ -1,6 +1,6 @@
 ---
 name: sigmaos-genfstab-maintenance
-description: Maintain SigmaOS-genfstab (system): Maintain SigmaOS-genfstab implementation, tests, security, and SigmaOS fleet parity.
+description: "Maintain SigmaOS-genfstab (system): Maintain SigmaOS-genfstab implementation, tests, security, and SigmaOS fleet parity."
 ---
 
 # SigmaOS-genfstab Maintenance & Parity Skill
