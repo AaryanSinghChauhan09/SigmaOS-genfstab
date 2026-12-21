@@ -8,7 +8,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-genfstab
 - **Description:** Generate fstab entries for mounted filesystems
-- **Implementation:** Rust crate — 2 source file(s), ~511 LOC
+- **Implementation:** Rust — 2 source file(s), ~511 LOC + 1 shell script(s), ~42 LOC
 - **Language:** rust · **Maturity:** unknown
 - **Tests:** no `tests/` dir · **CI workflows:** 1
 - **Last commit:** docs: fix broken See-Also links to nonexistent repos (2026-12-21)
