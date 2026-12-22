@@ -6,7 +6,7 @@ Generate fstab entries for mounted filesystems
 
 SigmaOS-genfstab is a SigmaOS component. 
 
-**Provides:** (none declared)
+**Provides:** `genfstab`, `sigmaos-genfstab`
 
 **Depends on:** (none)
 
