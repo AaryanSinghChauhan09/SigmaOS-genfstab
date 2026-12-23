@@ -9,4 +9,4 @@ provides = ["genfstab", "sigmaos-genfstab"]
 depends_on = []
 
 [maturity]
-status = "implemented"
+status = "Implemented"
